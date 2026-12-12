@@ -26,8 +26,8 @@ process PED_CHECK {
     touch ped_validation.pass
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        python: \$(python --version | sed 's/Python //g')
-    END_VERSIONS
+"${task.process}":
+    python: \$(python --version | sed 's/Python //g')
+END_VERSIONS
     """
 }

@@ -54,7 +54,7 @@ process GATKSV_JOINRAWCALLS {
         "JoinRawCalls.clustered_wham_vcfs"           : toOptionalRealPathList(clustered_wham_vcfs),
         "JoinRawCalls.clustered_wham_vcf_indexes"    : toOptionalRealPathList(clustered_wham_vcf_indexes)
     ]
-    file("join_raw_calls_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -65,6 +65,10 @@ process GATKSV_JOINRAWCALLS {
     }
 
     """
+    cat > join_raw_calls_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \\
         --template ${template_path} \\
         --out join_raw_calls_inputs.json \\
@@ -100,9 +104,9 @@ process GATKSV_JOINRAWCALLS {
     copy_outputs "${cohort_id}.ploidy.tsv" 1
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -113,8 +117,8 @@ process GATKSV_JOINRAWCALLS {
     touch ${cohort_name}/${cohort_name}.ploidy.tsv
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

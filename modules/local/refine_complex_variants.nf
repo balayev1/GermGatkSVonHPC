@@ -53,7 +53,7 @@ process GATKSV_REFINECOMPLEXVARIANTS {
         "RefineComplexVariants.Depth_DEL_beds"   : depthDelBeds,
         "RefineComplexVariants.Depth_DUP_beds"   : depthDupBeds
     ]
-    file("refine_complex_variants_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -64,6 +64,10 @@ process GATKSV_REFINECOMPLEXVARIANTS {
     }
 
     """
+    cat > refine_complex_variants_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \
         --template ${template_path} \
         --out refine_complex_variants_inputs.json \
@@ -99,9 +103,9 @@ process GATKSV_REFINECOMPLEXVARIANTS {
     copy_outputs "${cohort_id}.CPX_evidence.txt" 1
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -112,8 +116,8 @@ process GATKSV_REFINECOMPLEXVARIANTS {
     touch ${cohort_name}/${cohort_name}.CPX_evidence.txt
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

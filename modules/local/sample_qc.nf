@@ -22,9 +22,14 @@ process SAMPLE_QC {
         throw new IllegalArgumentException("SAMPLE_QC received an empty sample list for cohort '${cohort}'")
     }
     def num_samples = ids.size()
-    file("sample_ids.list").text = ids.join('\n') + '\n'
+    def sample_ids_text = ids.join('\n') + '\n'
+    def sample_qc_script_path = file("${projectDir}/bin/sample_qc.R").toAbsolutePath()
 
     """
+    cat > sample_ids.list <<'EOF_SAMPLE_IDS'
+${sample_ids_text}
+EOF_SAMPLE_IDS
+
     awk 'NR==FNR { keep[\$1]=1; next } (\$2 in keep) { sex=(\$5=="1" ? "XY" : (\$5=="2" ? "XX" : "XX")); print \$2 "\\t" sex }' \\
         sample_ids.list ${ped_file} > sample_qc_metadata.tsv
 
@@ -54,7 +59,7 @@ process SAMPLE_QC {
         cp "\$f" "insert_size_files/\${sample_id}.insert_size_metrics.txt"
     done
 
-    Rscript sample_qc.R \\
+    Rscript "${sample_qc_script_path}" \\
         sample_qc_metadata.tsv \\
         "\$evidence_qc_merged" \\
         "\$sample_sex_sources" \\
@@ -64,9 +69,9 @@ process SAMPLE_QC {
         "${cohort}"
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        R: \$(Rscript --version 2>&1 | sed 's/^Rscript (R) version //')
-    END_VERSIONS
+"${task.process}":
+    R: \$(Rscript --version 2>&1 | sed 's/^Rscript (R) version //')
+END_VERSIONS
     """
 
     stub:
@@ -75,9 +80,10 @@ process SAMPLE_QC {
     touch Excluded_Samples_Report.tsv
     touch Excluded_Sample_ID_only.tsv
     touch passing_samples_metadata.tsv
+    touch all_samples_metadata.tsv
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        R: "stub"
-    END_VERSIONS
+"${task.process}":
+    R: "stub"
+END_VERSIONS
     """
 }

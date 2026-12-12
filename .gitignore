@@ -1,0 +1,45 @@
+# Nextflow / pipeline runtime
+work/
+.nextflow/
+.nextflow.log*
+logs/
+GermlineSV_outs/
+
+# Container caches and temporary build trees
+apptainer_cache/
+apptainer_tmp/
+.apptainer-cache/
+.apptainer-tmp/
+singularity_cache/
+.singularity/
+
+# Generated/intermediate reference outputs
+data/generated_refs/
+
+# Python / R generated files
+.pycache/
+__pycache__/
+*.py[cod]
+.Rhistory
+.RData
+.Rproj.user/
+Rplots.pdf
+
+# Local debug and targeted-resume helpers
+.codex/
+.codex_bin/
+AGENTS.md
+MEMORY.md
+ERRORS.md
+WDL_PATCHES.md
+*_resume.nf
+workflows/*_resume.nf
+evidence_qc_dynamic.json
+sample_ids.list
+/conf/debug_no_scratch.config
+/slurm/copy_germgatksvonhpc_to_scratch_global.slurm
+/slurm/copy_wgs_chordomas_asv.slurm
+
+# Local cohort inputs, not publication examples
+/assets/cohort.ped
+/assets/samplesheet.csv

@@ -3,8 +3,13 @@
 //
 
 include { GATKSV_MERGEBATCHSITES } from '../../modules/local/merge_batch_sites.nf'
+include { FILTER_GENOTYPEBATCH_INPUTS } from '../../modules/local/filter_genotypebatch_inputs.nf'
 include { GATKSV_GENOTYPEBATCH } from '../../modules/local/genotype_batch.nf'
 include { GATKSV_REGENOTYPECNVS } from '../../modules/local/regenotype_cnvs.nf'
+include { BEDTOOLS_SORT as SORT_COMBINEBATCHES_CLUSTERING_TRACKS } from '../../modules/nf-core/bedtools/sort/main.nf'
+include { BEDTOOLS_MERGE as MERGE_COMBINEBATCHES_CLUSTERING_TRACKS } from '../../modules/nf-core/bedtools/merge/main.nf'
+include { FILTER_BED_TO_REFERENCE_CONTIGS as FILTER_COMBINEBATCHES_CLUSTERING_TRACKS } from '../../modules/local/filter_bed_to_reference_contigs.nf'
+include { BGZIP_TABIX_BED as INDEX_COMBINEBATCHES_CLUSTERING_TRACKS } from '../../modules/local/bgzip_tabix_bed.nf'
 include { GATKSV_COMBINEBATCHES } from '../../modules/local/combine_batches.nf'
 include { GATKSV_RESOLVECOMPLEXVARIANTS } from '../../modules/local/resolve_complex_variants.nf'
 include { GATKSV_GENOTYPECOMPLEXVARIANTS } from '../../modules/local/genotype_complex_variants.nf'
@@ -15,6 +20,7 @@ workflow JOINT_COHORT_CALLING {
     batch_cohort
     filtered_depth_vcf
     filtered_pesr_vcf
+    filtered_batch_samples_file
     ploidy_table
     cutoffs
     merged_PE
@@ -36,6 +42,9 @@ workflow JOINT_COHORT_CALLING {
     genotyping_rd_table = Channel.empty()
     genotyping_pe_table = Channel.empty()
     genotyping_sr_table = Channel.empty()
+    genotype_merged_bincov = Channel.empty()
+    genotype_merged_bincov_index = Channel.empty()
+    genotype_median_cov = Channel.empty()
     regeno_coverage_medians = Channel.empty()
     regenotyped_depth_vcfs = Channel.empty()
     regenotyped_depth_vcf_indexes = Channel.empty()
@@ -117,6 +126,9 @@ workflow JOINT_COHORT_CALLING {
         }
         orderFilesByKeys(contigOrder, value, label)
     }
+    def sanitizeId = { value ->
+        value.toString().replaceAll(/[^A-Za-z0-9_.-]+/, '_')
+    }
 
     if (params.run_regenotype_cnvs && !params.run_merge_batch_sites) {
         throw new IllegalStateException("run_regenotype_cnvs=true requires run_merge_batch_sites=true")
@@ -132,6 +144,18 @@ workflow JOINT_COHORT_CALLING {
     }
 
     if (params.run_merge_batch_sites) {
+        genotype_merged_PE = merged_PE
+        genotype_merged_bincov = merged_bincov
+        genotype_merged_bincov_index = merged_bincov_index
+        genotype_merged_SR = merged_SR
+        genotype_median_cov = median_cov
+        genotype_ploidy_table = ploidy_table
+        genotype_training_merged_PE = merged_PE
+        genotype_training_merged_bincov = merged_bincov
+        genotype_training_merged_SR = merged_SR
+        genotype_training_median_cov = median_cov
+        genotype_training_ploidy_table = ploidy_table
+
         merge_batch_sites_input = batch_cohort
             .join(filtered_depth_vcf)
             .join(filtered_pesr_vcf)
@@ -157,14 +181,52 @@ workflow JOINT_COHORT_CALLING {
         merge_batch_sites_vcf_index = GATKSV_MERGEBATCHSITES.out.merge_batch_sites_vcf_index
 
         if (params.run_genotype_batch) {
+            if (params.run_filter_batch_samples) {
+                filter_genotypebatch_inputs = batch_cohort
+                    .join(filtered_batch_samples_file)
+                    .join(merged_bincov)
+                    .join(merged_PE)
+                    .join(merged_SR)
+                    .join(median_cov)
+                    .join(ploidy_table)
+                    .map { batch_key, cohort, keep_samples, merged_bincov_file, merged_pe, merged_sr_file, median_cov_file, ploidy_table_file ->
+                        tuple(
+                            batch_key,
+                            selectSinglePath(keep_samples, "filtered_batch_samples_file"),
+                            selectSinglePath(merged_bincov_file, "merged_bincov"),
+                            selectSinglePath(merged_pe, "merged_PE"),
+                            selectSinglePath(merged_sr_file, "merged_SR"),
+                            selectSinglePath(median_cov_file, "median_cov"),
+                            selectSinglePath(ploidy_table_file, "ploidy_table")
+                        )
+                    }
+
+                FILTER_GENOTYPEBATCH_INPUTS (
+                    filter_genotypebatch_inputs
+                )
+                versions = versions.mix(FILTER_GENOTYPEBATCH_INPUTS.out.versions)
+
+                genotype_merged_PE = FILTER_GENOTYPEBATCH_INPUTS.out.pe_file
+                genotype_merged_bincov = FILTER_GENOTYPEBATCH_INPUTS.out.rd_file
+                genotype_merged_bincov_index = FILTER_GENOTYPEBATCH_INPUTS.out.rd_file_index
+                genotype_merged_SR = FILTER_GENOTYPEBATCH_INPUTS.out.sr_file
+                genotype_median_cov = FILTER_GENOTYPEBATCH_INPUTS.out.median_coverage
+                genotype_ploidy_table = FILTER_GENOTYPEBATCH_INPUTS.out.ploidy_table
+            }
+
             genotype_batch_per_batch = batch_cohort
                 .join(cutoffs)
-                .join(merged_PE)
-                .join(merged_bincov)
-                .join(merged_SR)
-                .join(median_cov)
-                .join(ploidy_table)
-                .map { batch_key, cohort, cutoffs_file, merged_pe, merged_bincov_file, merged_sr_file, median_cov_file, ploidy_table_file ->
+                .join(genotype_merged_PE)
+                .join(genotype_merged_bincov)
+                .join(genotype_merged_SR)
+                .join(genotype_median_cov)
+                .join(genotype_ploidy_table)
+                .join(genotype_training_merged_PE)
+                .join(genotype_training_merged_bincov)
+                .join(genotype_training_merged_SR)
+                .join(genotype_training_median_cov)
+                .join(genotype_training_ploidy_table)
+                .map { batch_key, cohort, cutoffs_file, merged_pe, merged_bincov_file, merged_sr_file, median_cov_file, ploidy_table_file, training_merged_pe, training_merged_bincov_file, training_merged_sr_file, training_median_cov_file, training_ploidy_table_file ->
                     tuple(
                         cohort,
                         batch_key,
@@ -173,11 +235,16 @@ workflow JOINT_COHORT_CALLING {
                         selectSinglePath(merged_bincov_file, "merged_bincov"),
                         selectSinglePath(merged_sr_file, "merged_SR"),
                         selectSinglePath(median_cov_file, "median_cov"),
-                        selectSinglePath(ploidy_table_file, "ploidy_table")
+                        selectSinglePath(ploidy_table_file, "ploidy_table"),
+                        selectSinglePath(training_merged_pe, "training_merged_PE"),
+                        selectSinglePath(training_merged_bincov_file, "training_merged_bincov"),
+                        selectSinglePath(training_merged_sr_file, "training_merged_SR"),
+                        selectSinglePath(training_median_cov_file, "training_median_cov"),
+                        selectSinglePath(training_ploidy_table_file, "training_ploidy_table")
                     )
                 }
                 .join(merge_batch_sites_vcf)
-                .map { cohort, batch_key, cutoffs_file, merged_pe, merged_bincov_file, merged_sr_file, median_cov_file, ploidy_table_file, merged_sites_vcf ->
+                .map { cohort, batch_key, cutoffs_file, merged_pe, merged_bincov_file, merged_sr_file, median_cov_file, ploidy_table_file, training_merged_pe, training_merged_bincov_file, training_merged_sr_file, training_median_cov_file, training_ploidy_table_file, merged_sites_vcf ->
                     tuple(
                         batch_key,
                         cohort,
@@ -187,6 +254,11 @@ workflow JOINT_COHORT_CALLING {
                         merged_sr_file,
                         median_cov_file,
                         ploidy_table_file,
+                        training_merged_pe,
+                        training_merged_bincov_file,
+                        training_merged_sr_file,
+                        training_median_cov_file,
+                        training_ploidy_table_file,
                         selectSinglePath(merged_sites_vcf, "merge_batch_sites_vcf")
                     )
                 }
@@ -213,11 +285,11 @@ workflow JOINT_COHORT_CALLING {
             regenotype_cnvs_input = batch_cohort
                 .join(filtered_depth_vcf)
                 .join(genotyped_depth_vcf)
-                .join(merged_bincov)
-                .join(merged_bincov_index)
-                .join(median_cov)
+                .join(genotype_merged_bincov)
+                .join(genotype_merged_bincov_index)
+                .join(genotype_median_cov)
                 .join(genotyping_rd_table)
-                .join(ploidy_table)
+                .join(genotype_ploidy_table)
                 .join(regeno_coverage_medians)
                 .map { batch_key, cohort, batch_depth_vcf, depth_vcf, coveragefile, coveragefile_idx, medianfile, rd_table, ploidy_table_file, regeno_cov_median ->
                     tuple(
@@ -266,6 +338,53 @@ workflow JOINT_COHORT_CALLING {
                 throw new IllegalStateException("run_combine_batches=true requires run_regenotype_cnvs=true")
             }
 
+            def combineBatchTrackFiles = asList(genome_resources.clustering_tracks)
+            def combineBatchTrackNames = asList(genome_resources.clustering_track_names)
+            if (combineBatchTrackFiles.size() != combineBatchTrackNames.size()) {
+                throw new IllegalStateException("Expected clustering_tracks and clustering_track_names to have the same length")
+            }
+
+            ch_combine_batches_reference_dict = Channel.value(file(genome_resources.reference_dict, checkIfExists: true))
+            ch_combine_batches_clustering_tracks = Channel.fromList(
+                combineBatchTrackFiles.indices.collect { idx ->
+                    tuple(
+                        [id: "combinebatches_${idx}_${sanitizeId(combineBatchTrackNames[idx])}", order: idx],
+                        file(combineBatchTrackFiles[idx], checkIfExists: true)
+                    )
+                }
+            )
+
+            FILTER_COMBINEBATCHES_CLUSTERING_TRACKS(
+                ch_combine_batches_clustering_tracks,
+                ch_combine_batches_reference_dict
+            )
+
+            SORT_COMBINEBATCHES_CLUSTERING_TRACKS(
+                FILTER_COMBINEBATCHES_CLUSTERING_TRACKS.out.filtered,
+                Channel.value([])
+            )
+            versions = versions.mix(SORT_COMBINEBATCHES_CLUSTERING_TRACKS.out.versions_bedtools)
+
+            MERGE_COMBINEBATCHES_CLUSTERING_TRACKS(
+                SORT_COMBINEBATCHES_CLUSTERING_TRACKS.out.sorted
+            )
+            versions = versions.mix(MERGE_COMBINEBATCHES_CLUSTERING_TRACKS.out.versions_bedtools)
+
+            INDEX_COMBINEBATCHES_CLUSTERING_TRACKS(
+                MERGE_COMBINEBATCHES_CLUSTERING_TRACKS.out.bed
+            )
+            versions = versions.mix(INDEX_COMBINEBATCHES_CLUSTERING_TRACKS.out.versions_htslib)
+
+            combine_batches_clustering_tracks = INDEX_COMBINEBATCHES_CLUSTERING_TRACKS.out.indexed
+                .collect(flat: false)
+                .map { rows ->
+                    def sortedRows = rows.sort { it[0].order as int }
+                    tuple(
+                        sortedRows.collect { row -> file(row[1].toString()) },
+                        sortedRows.collect { row -> file(row[2].toString()) }
+                    )
+                }
+
             combine_batches_input = batch_cohort
                 .join(genotyped_pesr_vcf)
                 .map { batch_key, cohort, pesr_vcf ->
@@ -278,14 +397,17 @@ workflow JOINT_COHORT_CALLING {
                 .groupTuple()
                 .join(regenotyped_depth_vcfs)
                 .join(ch_ped_file)
-                .map { cohort, batches, pesr_vcfs, depth_vcfs, ped_file ->
+                .combine(combine_batches_clustering_tracks)
+                .map { cohort, batches, pesr_vcfs, depth_vcfs, ped_file, track_bed_files, track_bed_file_indexes ->
                     def batchIds = asList(batches).collect { it.toString() }
                     tuple(
                         cohort,
                         batchIds,
                         ped_file,
                         orderFilesByKeys(batchIds, pesr_vcfs, "genotyped_pesr_vcf"),
-                        orderFilesByKeys(batchIds, depth_vcfs, "regenotyped_depth_vcf")
+                        orderFilesByKeys(batchIds, depth_vcfs, "regenotyped_depth_vcf"),
+                        asPathList(track_bed_files),
+                        asPathList(track_bed_file_indexes)
                     )
                 }
 
@@ -304,7 +426,7 @@ workflow JOINT_COHORT_CALLING {
 
             if (params.run_resolve_complex_variants) {
                 resolve_complex_variants_input = batch_cohort
-                    .join(merged_PE)
+                    .join(genotype_merged_PE)
                     .join(cutoffs)
                     .map { batch_key, cohort, merged_pe, cutoff_file ->
                         tuple(
@@ -346,9 +468,9 @@ workflow JOINT_COHORT_CALLING {
 
             if (params.run_genotype_complex_variants) {
                 genotype_complex_variants_input = batch_cohort
-                    .join(merged_bincov)
+                    .join(genotype_merged_bincov)
                     .join(genotyping_rd_table)
-                    .join(median_cov)
+                    .join(genotype_median_cov)
                     .map { batch_key, cohort, bincov_file, rd_table, median_cov_file ->
                         tuple(
                             cohort,
@@ -425,6 +547,9 @@ workflow JOINT_COHORT_CALLING {
     genotyping_rd_table
     genotyping_pe_table
     genotyping_sr_table
+    genotype_merged_bincov
+    genotype_merged_bincov_index
+    genotype_median_cov
     regeno_coverage_medians
     regenotyped_depth_vcfs
     regenotyped_depth_vcf_indexes

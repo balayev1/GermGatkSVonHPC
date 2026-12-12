@@ -7,7 +7,7 @@ process GATKSV_GENOTYPEBATCH {
     label 'process_medium'
 
     input:
-    tuple val(batch_name), val(cohort), path(rf_cutoffs), path(pe_file), path(rd_file), path(sr_file), path(median_coverage), path(ploidy_table), path(vcf)
+    tuple val(batch_name), val(cohort), path(rf_cutoffs), path(pe_file), path(rd_file), path(sr_file), path(median_coverage), path(ploidy_table), path(training_pe_file), path(training_rd_file), path(training_sr_file), path(training_median_coverage), path(training_ploidy_table), path(vcf)
 
     output:
     tuple val(batch_name), path("${batch_name}/${batch_name}.genotype_batch.depth.vcf.gz"), emit: genotyped_depth_vcf
@@ -40,10 +40,15 @@ process GATKSV_GENOTYPEBATCH {
         "GenotypeBatch.rd_file"         : rd_file.toRealPath().toString(),
         "GenotypeBatch.sr_file"         : sr_file.toRealPath().toString(),
         "GenotypeBatch.median_coverage" : median_coverage.toRealPath().toString(),
+        "GenotypeBatch.training_pe_file" : training_pe_file.toRealPath().toString(),
+        "GenotypeBatch.training_rd_file" : training_rd_file.toRealPath().toString(),
+        "GenotypeBatch.training_sr_file" : training_sr_file.toRealPath().toString(),
+        "GenotypeBatch.training_median_coverage" : training_median_coverage.toRealPath().toString(),
+        "GenotypeBatch.training_ploidy_table" : training_ploidy_table.toRealPath().toString(),
         "GenotypeBatch.vcf"             : vcf.toRealPath().toString(),
         "GenotypeBatch.ploidy_table"    : ploidy_table.toRealPath().toString()
     ]
-    file("genotype_batch_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -54,6 +59,10 @@ process GATKSV_GENOTYPEBATCH {
     }
 
     """
+    cat > genotype_batch_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \\
         --template ${template_path} \\
         --out genotype_batch_inputs.json \\
@@ -94,9 +103,9 @@ process GATKSV_GENOTYPEBATCH {
     copy_outputs "${batch_id}.regeno_coverage_medians.tsv.gz" 1
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -112,8 +121,8 @@ process GATKSV_GENOTYPEBATCH {
     touch ${batch_name}/${batch_name}.regeno_coverage_medians.tsv.gz
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

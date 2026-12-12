@@ -15,19 +15,19 @@ process GATKSV_EVIDENCEQC {
     tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.RD.txt.gz.tbi"), emit: bincov_matrix_index
     tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}_medianCov.transposed.bed"), emit: bincov_median
     tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}_ploidy_matrix.bed.gz"), emit: ploidy_matrix
-    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}_ploidy_est.tar.gz"), emit: ploidy_plots
+    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}_ploidy_plots.tar.gz"), emit: ploidy_plots
     tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}_WGD_scoring_matrix_output.bed.gz"), emit: WGD_matrix
     tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}_WGD_scores.txt.gz"), emit: WGD_scores
     tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}_WGD_score_distributions.pdf"), emit: WGD_dist
-    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.manta.variant_counts.tsv"), emit: manta_variant_counts 
-    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.wham.variant_counts.tsv"), emit: wham_variant_counts 
-    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.scramble.variant_counts.tsv"), emit: scramble_variant_counts    
-    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.manta.QC.outlier.low"), emit: manta_qc_low    
-    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.manta.QC.outlier.high"), emit: manta_qc_high    
-    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.scramble.QC.outlier.low"), emit: scramble_qc_low    
-    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.scramble.QC.outlier.high"), emit: scramble_qc_high    
-    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.wham.QC.outlier.low"), emit: wham_qc_low    
-    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.wham.QC.outlier.high"), emit: wham_qc_high    
+    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.Manta.variant_counts.tsv"), emit: manta_variant_counts
+    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.Wham.variant_counts.tsv"), emit: wham_variant_counts
+    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.Scramble.variant_counts.tsv"), emit: scramble_variant_counts
+    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.Manta.QC.outlier.low"), emit: manta_qc_low
+    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.Manta.QC.outlier.high"), emit: manta_qc_high
+    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.Scramble.QC.outlier.low"), emit: scramble_qc_low
+    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.Scramble.QC.outlier.high"), emit: scramble_qc_high
+    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.Wham.QC.outlier.low"), emit: wham_qc_low
+    tuple val(cohort), val(sample_ids), path("${cohort}/${cohort}.Wham.QC.outlier.high"), emit: wham_qc_high
     path "versions.yml", emit: versions
 
     script:
@@ -60,7 +60,7 @@ process GATKSV_EVIDENCEQC {
         "EvidenceQC.wham_vcfs"    : wham,
         "EvidenceQC.scramble_vcfs": scramble
     ]
-    file("evidence_qc_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -71,6 +71,10 @@ process GATKSV_EVIDENCEQC {
     }
     
     """
+    cat > evidence_qc_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \\
         --template ${template_path} \\
         --out evidence_qc_inputs.json \\
@@ -103,24 +107,24 @@ process GATKSV_EVIDENCEQC {
     copy_output_file "${cohort_name}.RD.txt.gz.tbi"
     copy_output_file "${cohort_name}_medianCov.transposed.bed"
     copy_output_file "${cohort_name}_ploidy_matrix.bed.gz"
-    copy_output_file "${cohort_name}_ploidy_est.tar.gz"
+    copy_output_file "${cohort_name}_ploidy_plots.tar.gz"
     copy_output_file "${cohort_name}_WGD_scoring_matrix_output.bed.gz"
     copy_output_file "${cohort_name}_WGD_scores.txt.gz"
     copy_output_file "${cohort_name}_WGD_score_distributions.pdf"
-    copy_output_file "${cohort_name}.manta.variant_counts.tsv"
-    copy_output_file "${cohort_name}.wham.variant_counts.tsv"
-    copy_output_file "${cohort_name}.scramble.variant_counts.tsv"
-    copy_output_file "${cohort_name}.manta.QC.outlier.low"
-    copy_output_file "${cohort_name}.manta.QC.outlier.high"
-    copy_output_file "${cohort_name}.scramble.QC.outlier.low"
-    copy_output_file "${cohort_name}.scramble.QC.outlier.high"
-    copy_output_file "${cohort_name}.wham.QC.outlier.low"
-    copy_output_file "${cohort_name}.wham.QC.outlier.high"
+    copy_output_file "${cohort_name}.Manta.variant_counts.tsv"
+    copy_output_file "${cohort_name}.Wham.variant_counts.tsv"
+    copy_output_file "${cohort_name}.Scramble.variant_counts.tsv"
+    copy_output_file "${cohort_name}.Manta.QC.outlier.low"
+    copy_output_file "${cohort_name}.Manta.QC.outlier.high"
+    copy_output_file "${cohort_name}.Scramble.QC.outlier.low"
+    copy_output_file "${cohort_name}.Scramble.QC.outlier.high"
+    copy_output_file "${cohort_name}.Wham.QC.outlier.low"
+    copy_output_file "${cohort_name}.Wham.QC.outlier.high"
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -131,23 +135,23 @@ process GATKSV_EVIDENCEQC {
     touch ${cohort}/${cohort}.RD.txt.gz.tbi
     touch ${cohort}/${cohort}_medianCov.transposed.bed
     touch ${cohort}/${cohort}_ploidy_matrix.bed.gz
-    touch ${cohort}/${cohort}_ploidy_est.tar.gz
+    touch ${cohort}/${cohort}.ploidy_est.tar.gz
     touch ${cohort}/${cohort}_WGD_scoring_matrix_output.bed.gz
     touch ${cohort}/${cohort}_WGD_scores.txt.gz
     touch ${cohort}/${cohort}_WGD_score_distributions.pdf
-    touch ${cohort}/${cohort}.manta.variant_counts.tsv
-    touch ${cohort}/${cohort}.wham.variant_counts.tsv
-    touch ${cohort}/${cohort}.scramble.variant_counts.tsv
-    touch ${cohort}/${cohort}.manta.QC.outlier.low
-    touch ${cohort}/${cohort}.manta.QC.outlier.high
-    touch ${cohort}/${cohort}.scramble.QC.outlier.low
-    touch ${cohort}/${cohort}.scramble.QC.outlier.high
-    touch ${cohort}/${cohort}.wham.QC.outlier.low
-    touch ${cohort}/${cohort}.wham.QC.outlier.high
+    touch ${cohort}/${cohort}.Manta.variant_counts.tsv
+    touch ${cohort}/${cohort}.Wham.variant_counts.tsv
+    touch ${cohort}/${cohort}.Scramble.variant_counts.tsv
+    touch ${cohort}/${cohort}.Manta.QC.outlier.low
+    touch ${cohort}/${cohort}.Manta.QC.outlier.high
+    touch ${cohort}/${cohort}.Scramble.QC.outlier.low
+    touch ${cohort}/${cohort}.Scramble.QC.outlier.high
+    touch ${cohort}/${cohort}.Wham.QC.outlier.low
+    touch ${cohort}/${cohort}.Wham.QC.outlier.high
     
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

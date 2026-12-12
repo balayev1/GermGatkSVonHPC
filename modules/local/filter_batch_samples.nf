@@ -47,7 +47,7 @@ process GATKSV_FILTERBATCHSAMPLES {
     if (outlier_cutoff_table != null && outlier_cutoff_table.toString().trim()) {
         dynamic["FilterBatchSamples.outlier_cutoff_table"] = file(outlier_cutoff_table.toString()).toRealPath().toString()
     }
-    file("filter_batch_samples_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -58,6 +58,10 @@ process GATKSV_FILTERBATCHSAMPLES {
     }
 
     """
+    cat > filter_batch_samples_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \\
         --template ${template_path} \\
         --out filter_batch_samples_inputs.json \\
@@ -102,9 +106,9 @@ process GATKSV_FILTERBATCHSAMPLES {
     copy_outputs "${batch_id}.outliers.samples.list" 1
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -124,8 +128,8 @@ process GATKSV_FILTERBATCHSAMPLES {
     touch ${batch_name}/${batch_name}.outliers.samples.list
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

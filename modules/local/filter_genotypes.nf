@@ -17,7 +17,7 @@ process GATKSV_FILTERGENOTYPES {
 
     script:
     def template_path = file(params.filtergenotypes_template).toAbsolutePath()
-    def static_json = JsonOutput.toJson(params.tool_inputs?.filter_genotypes ?: [:])
+    def static_json = JsonOutput.prettyPrint(JsonOutput.toJson(params.tool_inputs?.filter_genotypes ?: [:]))
 
     def cohort_id = cohort_name?.toString()?.trim()
     if (!cohort_id) {
@@ -34,7 +34,7 @@ process GATKSV_FILTERGENOTYPES {
     if (optimizedSlCutoffTable) {
         dynamic["FilterGenotypes.optimized_sl_cutoff_table"] = file(optimizedSlCutoffTable).toRealPath().toString()
     }
-    file("filter_genotypes_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -45,10 +45,18 @@ process GATKSV_FILTERGENOTYPES {
     }
 
     """
+    cat > filter_genotypes_static.json <<'EOF_STATIC_JSON'
+${static_json}
+EOF_STATIC_JSON
+
+    cat > filter_genotypes_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \
         --template ${template_path} \
         --out filter_genotypes_inputs.json \
-        --static-json '${static_json}' \
+        --merge-json-file filter_genotypes_static.json \
         --merge-json-file filter_genotypes_dynamic.json
 
     unset PYTHONHOME PYTHONPATH CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL
@@ -80,9 +88,9 @@ process GATKSV_FILTERGENOTYPES {
     copy_outputs "${cohort_id}.filter_genotypes_SV_VCF_QC_output.tar.gz" 0
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -93,8 +101,8 @@ process GATKSV_FILTERGENOTYPES {
     touch ${cohort_name}/${cohort_name}.filter_genotypes_SV_VCF_QC_output.tar.gz
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

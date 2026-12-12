@@ -45,7 +45,7 @@ process GATKSV_FILTERBATCHSITES {
         "FilterBatchSites.scramble_vcf"    : scramble_vcf.toRealPath().toString(),
         "FilterBatchSites.evidence_metrics": evidence_metrics.toRealPath().toString()
     ]
-    file("filter_batch_sites_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -56,6 +56,10 @@ process GATKSV_FILTERBATCHSITES {
     }
 
     """
+    cat > filter_batch_sites_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \\
         --template ${template_path} \\
         --out filter_batch_sites_inputs.json \\
@@ -100,9 +104,9 @@ process GATKSV_FILTERBATCHSITES {
     copy_outputs "num_outliers.txt" 1
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -122,8 +126,8 @@ process GATKSV_FILTERBATCHSITES {
     touch ${batch_name}/num_outliers.txt
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

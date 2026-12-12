@@ -27,8 +27,8 @@ process GATK_UPDATEVCFSEQUENCEDICTIONARY {
         ${args}
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        gatk: \$(gatk --version | grep GATK | sed 's/.* //')
-    END_VERSIONS
+"${task.process}":
+    gatk: \$(gatk --version | grep GATK | sed 's/.* //')
+END_VERSIONS
     """
 }

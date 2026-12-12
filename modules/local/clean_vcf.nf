@@ -44,7 +44,7 @@ process GATKSV_CLEANVCF {
         "CleanVcf.complex_resolve_bothside_pass_list"  : complex_resolve_bothside_pass_list.toRealPath().toString(),
         "CleanVcf.complex_resolve_background_fail_list": complex_resolve_background_fail_list.toRealPath().toString()
     ]
-    file("clean_vcf_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -55,6 +55,10 @@ process GATKSV_CLEANVCF {
     }
 
     """
+    cat > clean_vcf_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \
         --template ${template_path} \
         --out clean_vcf_inputs.json \
@@ -90,9 +94,9 @@ process GATKSV_CLEANVCF {
     copy_outputs "${cohort_id}.metrics.tsv" 0
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -103,8 +107,8 @@ process GATKSV_CLEANVCF {
     touch ${cohort_name}/${cohort_name}.metrics.tsv
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

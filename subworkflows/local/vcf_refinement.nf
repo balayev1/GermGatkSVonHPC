@@ -4,10 +4,13 @@
 
 include { GATKSV_REFINECOMPLEXVARIANTS } from '../../modules/local/refine_complex_variants.nf'
 include { GATKSV_JOINRAWCALLS } from '../../modules/local/join_raw_calls.nf'
+include { BCFTOOLS_VIEW as BCFTOOLS_VIEW_JOINRAWCALLS_TO_RETAINED } from '../../modules/nf-core/bcftools/view/main.nf'
 include { GATKSV_SVCONCORDANCE } from '../../modules/local/sv_concordance.nf'
 include { GATKSV_SCOREGENOTYPES } from '../../modules/local/score_genotypes.nf'
 include { GATKSV_FILTERGENOTYPES } from '../../modules/local/filter_genotypes.nf'
+include { GATKSV_INTEGRATEGDVCF } from '../../modules/local/integrate_gd_vcf.nf'
 include { GATKSV_ANNOTATEVCF } from '../../modules/local/annotate_vcf.nf'
+include { MAKE_PED_SAMPLE_LIST as MAKE_RETAINED_SAMPLE_LIST } from '../../modules/local/ped_samplelist.nf'
 
 workflow VCF_REFINEMENT {
     take:
@@ -26,7 +29,10 @@ workflow VCF_REFINEMENT {
     clustered_wham_vcf_index
     clustered_scramble_vcf
     clustered_scramble_vcf_index
+    merged_stripy_vcf
     ch_ped_file
+    gd_output_tarballs
+    batch_ploidy_tables
 
     main:
     versions = Channel.empty()
@@ -217,13 +223,55 @@ workflow VCF_REFINEMENT {
     }
 
     if (params.run_sv_concordance) {
+        retained_sample_ids_by_cohort = batch_cohort
+            .join(filtered_batch_samples_file)
+            .map { batch_key, cohort, sample_list_file ->
+                def retainedIds = selectSinglePath(sample_list_file, "filtered_batch_samples_file")
+                    .readLines()
+                    .collect { it.toString().trim() }
+                    .findAll { it }
+                tuple(cohort.toString(), retainedIds)
+            }
+            .groupTuple()
+            .map { cohort, sample_id_groups ->
+                tuple(cohort.toString(), sample_id_groups.collectMany { asList(it) }.collect { it.toString() }.unique().sort())
+            }
+
+        MAKE_RETAINED_SAMPLE_LIST (
+            retained_sample_ids_by_cohort
+        )
+
+        truth_subset_with_samples = joined_raw_calls_vcf
+            .join(joined_raw_calls_vcf_index)
+            .join(MAKE_RETAINED_SAMPLE_LIST.out.sample_list)
+            .map { cohort, truth_vcf_file, truth_vcf_index_file, retained_samples_file ->
+                tuple(
+                    [id: "${cohort}.join_raw_calls.retained_samples", cohort: cohort.toString()],
+                    selectSinglePath(truth_vcf_file, "joined_raw_calls_vcf"),
+                    selectSinglePath(truth_vcf_index_file, "joined_raw_calls_vcf_index"),
+                    retained_samples_file
+                )
+            }
+
+        BCFTOOLS_VIEW_JOINRAWCALLS_TO_RETAINED (
+            truth_subset_with_samples.map { meta, truth_vcf_file, truth_vcf_index_file, retained_samples_file -> tuple(meta, truth_vcf_file, truth_vcf_index_file) },
+            Channel.value([]),
+            Channel.value([]),
+            truth_subset_with_samples.map { meta, truth_vcf_file, truth_vcf_index_file, retained_samples_file -> retained_samples_file }
+        )
+        versions = versions.mix(BCFTOOLS_VIEW_JOINRAWCALLS_TO_RETAINED.out.versions_bcftools)
+
         sv_concordance_input = cpx_refined_vcf
-            .join(joined_raw_calls_vcf)
-            .map { cohort, eval_vcf_file, truth_vcf_file ->
+            .join(cpx_refined_vcf_index)
+            .join(BCFTOOLS_VIEW_JOINRAWCALLS_TO_RETAINED.out.vcf.map { meta, truth_vcf_file -> tuple(meta.cohort.toString(), truth_vcf_file) })
+            .join(BCFTOOLS_VIEW_JOINRAWCALLS_TO_RETAINED.out.index.map { meta, truth_vcf_index_file -> tuple(meta.cohort.toString(), truth_vcf_index_file) })
+            .map { cohort, eval_vcf_file, eval_vcf_index_file, truth_vcf_file, truth_vcf_index_file ->
                 tuple(
                     cohort,
                     selectSinglePath(eval_vcf_file, "cpx_refined_vcf"),
-                    selectSinglePath(truth_vcf_file, "joined_raw_calls_vcf")
+                    selectSinglePath(eval_vcf_index_file, "cpx_refined_vcf_index"),
+                    selectSinglePath(truth_vcf_file, "joined_raw_calls_retained_samples_vcf"),
+                    selectSinglePath(truth_vcf_index_file, "joined_raw_calls_retained_samples_vcf_index")
                 )
             }
 
@@ -258,9 +306,10 @@ workflow VCF_REFINEMENT {
     }
 
 
+    // Emit an empty cutoff map when ScoreGenotypes has no truth dataset.
     def optimized_sl_cutoff_by_cohort = sl_cutoff_table
         .map { cohort, cutoff_file -> tuple(cohort.toString(), selectSinglePath(cutoff_file, "sl_cutoff_table")) }
-        .collect()
+        .toList()
         .map { rows ->
             rows.collectEntries { row ->
                 [(row[0].toString()): row[1]]
@@ -292,16 +341,58 @@ workflow VCF_REFINEMENT {
     }
 
 
+    gd_by_cohort = batch_cohort
+        .join(gd_output_tarballs, failOnMismatch: true, failOnDuplicate: true)
+        .join(batch_ploidy_tables, failOnMismatch: true, failOnDuplicate: true)
+        .map { batch, cohort, tarball, ploidy -> tuple(cohort, tuple(batch, tarball, ploidy)) }
+        .groupTuple()
+        .map { cohort, batches ->
+            def ordered = batches.sort { it[0] }
+            tuple(cohort, ordered.collect { it[1] }, ordered.collect { it[2] })
+        }
+
+    integrate_gd_input = filtered_vcf
+        .join(filtered_vcf_index, failOnMismatch: true, failOnDuplicate: true)
+        .join(gd_by_cohort, failOnMismatch: true, failOnDuplicate: true)
+        .map { cohort, vcf, index, tarballs, ploidy ->
+            tuple(cohort, selectSinglePath(vcf, 'filtered_vcf'), selectSinglePath(index, 'filtered_vcf_index'), tarballs, ploidy)
+        }
+    GATKSV_INTEGRATEGDVCF(integrate_gd_input)
+    versions = versions.mix(GATKSV_INTEGRATEGDVCF.out.versions)
+    integrated_gd_vcf = GATKSV_INTEGRATEGDVCF.out.vcf
+    integrated_gd_vcf_index = GATKSV_INTEGRATEGDVCF.out.index
+
     if (params.run_annotate_vcf) {
-        annotate_vcf_input = filtered_vcf
+        annotate_vcf_base = integrated_gd_vcf
+            .join(integrated_gd_vcf_index)
             .join(ch_ped_file)
-            .map { cohort, filtered_vcf_file, ped_file ->
+            .map { cohort, filtered_vcf_file, filtered_vcf_index_file, ped_file ->
                 tuple(
                     cohort,
                     selectSinglePath(filtered_vcf_file, "filtered_vcf"),
+                    selectSinglePath(filtered_vcf_index_file, "filtered_vcf_index"),
                     selectSinglePath(ped_file, "ped_file")
                 )
             }
+
+        if (params.run_stripy && params.stripy_vcf) {
+            annotate_vcf_input = annotate_vcf_base
+                .join(groupBatchFilesByCohort(merged_stripy_vcf, "merged_stripy_vcf"))
+                .map { cohort, filtered_vcf_file, filtered_vcf_index_file, ped_file, stripy_vcf_files ->
+                    tuple(
+                        cohort,
+                        filtered_vcf_file,
+                        filtered_vcf_index_file,
+                        ped_file,
+                        asPathList(stripy_vcf_files)
+                    )
+                }
+        } else {
+            annotate_vcf_input = annotate_vcf_base
+                .map { cohort, filtered_vcf_file, filtered_vcf_index_file, ped_file ->
+                    tuple(cohort, filtered_vcf_file, filtered_vcf_index_file, ped_file, [])
+                }
+        }
 
         GATKSV_ANNOTATEVCF (
             annotate_vcf_input
@@ -329,6 +420,8 @@ workflow VCF_REFINEMENT {
     filtered_vcf
     filtered_vcf_index
     main_vcf_qc_tarball
+    integrated_gd_vcf
+    integrated_gd_vcf_index
     annotated_vcf
     annotated_vcf_index
 }

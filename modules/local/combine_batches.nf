@@ -7,7 +7,7 @@ process GATKSV_COMBINEBATCHES {
     label 'process_medium'
 
     input:
-    tuple val(cohort_name), val(batches), path(ped_file), path(pesr_vcfs), path(depth_vcfs)
+    tuple val(cohort_name), val(batches), path(ped_file), path(pesr_vcfs), path(depth_vcfs), path(track_bed_files), path(track_bed_file_indexes)
 
     output:
     tuple val(cohort_name), path("${cohort_name}/${cohort_name}.combine_batches.*.svtk_formatted.vcf.gz"), emit: combined_vcfs
@@ -32,14 +32,19 @@ process GATKSV_COMBINEBATCHES {
     }
     def toRealPathList = { value -> asList(value).collect { it.toRealPath().toString() } }
 
+    if (asList(track_bed_files).size() != asList(track_bed_file_indexes).size()) {
+        throw new IllegalArgumentException("CombineBatches track BED/index input size mismatch: beds=${asList(track_bed_files).size()}, indexes=${asList(track_bed_file_indexes).size()}")
+    }
+
     def dynamic = [
         "CombineBatches.cohort_name" : cohort_id,
         "CombineBatches.batches"     : asList(batches).collect { it.toString() },
-        "CombineBatches.ped_file"    : ped_file.toRealPath().toString(),
-        "CombineBatches.pesr_vcfs"   : toRealPathList(pesr_vcfs),
-        "CombineBatches.depth_vcfs"  : toRealPathList(depth_vcfs)
+        "CombineBatches.ped_file"        : ped_file.toRealPath().toString(),
+        "CombineBatches.pesr_vcfs"       : toRealPathList(pesr_vcfs),
+        "CombineBatches.depth_vcfs"      : toRealPathList(depth_vcfs),
+        "CombineBatches.track_bed_files" : toRealPathList(track_bed_files)
     ]
-    file("combine_batches_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -50,6 +55,10 @@ process GATKSV_COMBINEBATCHES {
     }
 
     """
+    cat > combine_batches_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \
         --template ${template_path} \
         --out combine_batches_inputs.json \
@@ -88,9 +97,9 @@ process GATKSV_COMBINEBATCHES {
     copy_outputs "${cohort_id}.combine_batches.concat_all_contigs.vcf.gz.tbi" 0
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -104,8 +113,8 @@ process GATKSV_COMBINEBATCHES {
     touch ${cohort_name}/${cohort_name}.combine_batches.concat_all_contigs.vcf.gz.tbi
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

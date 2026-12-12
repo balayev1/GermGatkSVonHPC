@@ -61,9 +61,9 @@ process BATCHING {
     fi
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        python: \$(python --version | sed 's/Python //g')
-    END_VERSIONS
+"${task.process}":
+    python: \$(python --version | sed 's/Python //g')
+END_VERSIONS
     """
 
     stub:
@@ -77,8 +77,8 @@ process BATCHING {
     touch batching_out/cluster_plots/${cohort}_distribution_1_batches.png
     touch batching_out/pannelled_cluster_plots/${cohort}_distribution_1_batches.png
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        python: "stub"
-    END_VERSIONS
+"${task.process}":
+    python: "stub"
+END_VERSIONS
     """
 }

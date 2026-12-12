@@ -7,7 +7,7 @@ process GATKSV_ANNOTATEVCF {
     label 'process_medium'
 
     input:
-    tuple val(cohort_name), path(vcf), path(ped_file)
+    tuple val(cohort_name), path(vcf), path(vcf_index), path(ped_file), path(stripy_vcfs)
 
     output:
     tuple val(cohort_name), path("${cohort_name}/${cohort_name}.annotated.vcf.gz"), emit: annotated_vcf
@@ -16,7 +16,7 @@ process GATKSV_ANNOTATEVCF {
 
     script:
     def template_path = file(params.annotatevcf_template).toAbsolutePath()
-    def static_json = JsonOutput.toJson(params.tool_inputs?.annotate_vcf ?: [:])
+    def static_json = JsonOutput.prettyPrint(JsonOutput.toJson(params.tool_inputs?.annotate_vcf ?: [:]))
 
     def cohort_id = cohort_name?.toString()?.trim()
     if (!cohort_id) {
@@ -28,7 +28,11 @@ process GATKSV_ANNOTATEVCF {
         "AnnotateVcf.prefix"    : cohort_id,
         "AnnotateVcf.ped_file"  : ped_file.toRealPath().toString()
     ]
-    file("annotate_vcf_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def stripyVcfFiles = (stripy_vcfs instanceof List ? stripy_vcfs : (stripy_vcfs ? [stripy_vcfs] : [])).findAll { it != null }
+    if (params.run_stripy && params.stripy_vcf && stripyVcfFiles) {
+        dynamic["AnnotateVcf.stripy_vcfs"] = stripyVcfFiles.collect { it.toRealPath().toString() }
+    }
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -39,10 +43,18 @@ process GATKSV_ANNOTATEVCF {
     }
 
     """
+    cat > annotate_vcf_static.json <<'EOF_STATIC_JSON'
+${static_json}
+EOF_STATIC_JSON
+
+    cat > annotate_vcf_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \
         --template ${template_path} \
         --out annotate_vcf_inputs.json \
-        --static-json '${static_json}' \
+        --merge-json-file annotate_vcf_static.json \
         --merge-json-file annotate_vcf_dynamic.json
 
     unset PYTHONHOME PYTHONPATH CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL
@@ -57,13 +69,18 @@ process GATKSV_ANNOTATEVCF {
     copy_outputs() {
         local pattern="\$1"
         local required="\${2:-1}"
-        local found=0
-        while IFS= read -r -d '' source; do
-            found=1
-            cp -L "\$source" "${cohort_id}/\$(basename "\$source")"
-        done < <(find cromwell-executions/AnnotateVcf -type f -name "\${pattern}" -print0)
+        local source=""
 
-        if [[ "\$required" -eq 1 && "\$found" -eq 0 ]]; then
+        source=\$(find cromwell-executions/AnnotateVcf -type f -path "*/call-MergeStripyVcf/*" -name "\${pattern}" -print -quit)
+        if [[ -z "\$source" ]]; then
+            source=\$(find cromwell-executions/AnnotateVcf -type f -name "\${pattern}" -print -quit)
+        fi
+        if [[ -n "\$source" ]]; then
+            cp -L "\$source" "${cohort_id}/\$(basename "\$source")"
+            return 0
+        fi
+
+        if [[ "\$required" -eq 1 ]]; then
             echo "ERROR: Expected AnnotateVcf output(s) not found for pattern: \${pattern}" >&2
             exit 1
         fi
@@ -73,9 +90,9 @@ process GATKSV_ANNOTATEVCF {
     copy_outputs "${cohort_id}.annotated.vcf.gz.tbi" 1
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -83,10 +100,9 @@ process GATKSV_ANNOTATEVCF {
     mkdir -p ${cohort_name}
     touch ${cohort_name}/${cohort_name}.annotated.vcf.gz
     touch ${cohort_name}/${cohort_name}.annotated.vcf.gz.tbi
-
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

@@ -63,11 +63,14 @@ process GATKSV_GATHERSAMPLEEVIDENCE {
     unset PYTHONHOME PYTHONPATH CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL
 
     # Run GSE using Cromwell
+    # Cromwell can return non-zero after successful calls if final cleanup cannot remove workflow logs.
+    # Required output copies below will still fail the task if the workflow did not actually complete.
     java -Xmx${avail_mem}M \\
         -Dconfig.file=${params.cromwell_config} -jar ${params.cromwell_jar} \\
         run ${params.gse_wdl} \\
         -i ${out_json} \\
-        -p ${params.deps_zip}
+        -p ${params.deps_zip} \\
+        || true
 
     # Copy output files required for downstream analysis to sample folder
     counts_source=\$(find cromwell-executions/GatherSampleEvidence -type f -path "*/call-CollectCounts/execution/${prefix}.counts.tsv.gz" || true)
@@ -120,9 +123,9 @@ process GATKSV_GATHERSAMPLEEVIDENCE {
 
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -144,8 +147,8 @@ process GATKSV_GATHERSAMPLEEVIDENCE {
     touch ${sample_id}/${sample_id}.scramble.vcf.gz.tbi
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

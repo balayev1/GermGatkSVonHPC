@@ -7,7 +7,7 @@ process GATKSV_SVCONCORDANCE {
     label 'process_medium'
 
     input:
-    tuple val(cohort_name), path(eval_vcf), path(truth_vcf)
+    tuple val(cohort_name), path(eval_vcf), path(eval_vcf_index), path(truth_vcf), path(truth_vcf_index)
 
     output:
     tuple val(cohort_name), path("${cohort_name}/${cohort_name}.concordance.vcf.gz"), emit: concordance_vcf
@@ -16,7 +16,7 @@ process GATKSV_SVCONCORDANCE {
 
     script:
     def template_path = file(params.svconcordance_template).toAbsolutePath()
-    def static_json = JsonOutput.toJson(params.tool_inputs?.sv_concordance ?: [:])
+    def static_json = JsonOutput.prettyPrint(JsonOutput.toJson(params.tool_inputs?.sv_concordance ?: [:]))
 
     def cohort_id = cohort_name?.toString()?.trim()
     if (!cohort_id) {
@@ -24,11 +24,13 @@ process GATKSV_SVCONCORDANCE {
     }
 
     def dynamic = [
-        "SVConcordance.eval_vcf"      : eval_vcf.toRealPath().toString(),
-        "SVConcordance.truth_vcf"     : truth_vcf.toRealPath().toString(),
-        "SVConcordance.output_prefix" : cohort_id
+        "SVConcordance.eval_vcf"        : eval_vcf.toRealPath().toString(),
+        "SVConcordance.eval_vcf_index"  : eval_vcf_index.toRealPath().toString(),
+        "SVConcordance.truth_vcf"       : truth_vcf.toRealPath().toString(),
+        "SVConcordance.truth_vcf_index" : truth_vcf_index.toRealPath().toString(),
+        "SVConcordance.output_prefix"   : cohort_id
     ]
-    file("sv_concordance_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -39,10 +41,18 @@ process GATKSV_SVCONCORDANCE {
     }
 
     """
+    cat > sv_concordance_static.json <<'EOF_STATIC_JSON'
+${static_json}
+EOF_STATIC_JSON
+
+    cat > sv_concordance_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \
         --template ${template_path} \
         --out sv_concordance_inputs.json \
-        --static-json '${static_json}' \
+        --merge-json-file sv_concordance_static.json \
         --merge-json-file sv_concordance_dynamic.json
 
     unset PYTHONHOME PYTHONPATH CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL
@@ -73,9 +83,9 @@ process GATKSV_SVCONCORDANCE {
     copy_outputs "${cohort_id}.concordance.vcf.gz.tbi" 1
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -85,8 +95,8 @@ process GATKSV_SVCONCORDANCE {
     touch ${cohort_name}/${cohort_name}.concordance.vcf.gz.tbi
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

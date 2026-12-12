@@ -7,7 +7,7 @@ process GATKSV_GENERATEBATCHMETRICS {
     label 'process_medium'
 
     input:
-    tuple val(batch_name), path(ped_file), path(pe_file), path(baf_file), path(rd_file), path(sr_file), path(median_file), path(clustered_depth_vcf), path(clustered_manta_vcf), path(clustered_wham_vcf), path(clustered_scramble_vcf), val(outlier_sample_ids)
+    tuple val(batch_name), path(ped_file), path(pe_file), path(baf_file), path(rd_file), path(sr_file), path(median_file), path(clustered_depth_vcf), path(clustered_manta_vcf), path(clustered_wham_vcf), path(clustered_scramble_vcf), val(outlier_sample_ids), path(rmsk), path(rmsk_index), path(segdups), path(segdups_index)
 
     output:
     tuple val(batch_name), path("${batch_name}/${batch_name}.batch_metrics.aggregate_tests.metrics.tsv"), emit: metrics
@@ -34,13 +34,15 @@ process GATKSV_GENERATEBATCHMETRICS {
         "GenerateBatchMetrics.depth_vcf"   : clustered_depth_vcf.toRealPath().toString(),
         "GenerateBatchMetrics.manta_vcf"   : clustered_manta_vcf.toRealPath().toString(),
         "GenerateBatchMetrics.wham_vcf"    : clustered_wham_vcf.toRealPath().toString(),
-        "GenerateBatchMetrics.scramble_vcf": clustered_scramble_vcf.toRealPath().toString()
+        "GenerateBatchMetrics.scramble_vcf": clustered_scramble_vcf.toRealPath().toString(),
+        "GenerateBatchMetrics.rmsk"        : rmsk.toRealPath().toString(),
+        "GenerateBatchMetrics.segdups"     : segdups.toRealPath().toString()
     ]
     if (outlier_sample_ids != null && outlier_sample_ids.toString().trim()) {
         dynamic["GenerateBatchMetrics.outlier_sample_ids"] = file(outlier_sample_ids.toString()).toRealPath().toString()
     }
 
-    file("generate_batch_metrics_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -51,6 +53,10 @@ process GATKSV_GENERATEBATCHMETRICS {
     }
 
     """
+    cat > generate_batch_metrics_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \\
         --template ${template_path} \\
         --out generate_batch_metrics_inputs.json \\
@@ -86,9 +92,9 @@ process GATKSV_GENERATEBATCHMETRICS {
     copy_outputs "${batch_id}.ploidy.tsv" 1
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -99,8 +105,8 @@ process GATKSV_GENERATEBATCHMETRICS {
     touch ${batch_name}/${batch_name}.ploidy.tsv
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

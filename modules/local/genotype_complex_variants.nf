@@ -56,7 +56,7 @@ process GATKSV_GENOTYPECOMPLEXVARIANTS {
         "GenotypeComplexVariants.genotyping_rd_tables"        : genotypingRdTables,
         "GenotypeComplexVariants.median_coverage_files"       : medianCoverageFiles
     ]
-    file("genotype_complex_variants_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -67,6 +67,10 @@ process GATKSV_GENOTYPECOMPLEXVARIANTS {
     }
 
     """
+    cat > genotype_complex_variants_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \
         --template ${template_path} \
         --out genotype_complex_variants_inputs.json \
@@ -103,9 +107,9 @@ process GATKSV_GENOTYPECOMPLEXVARIANTS {
     copy_outputs "${cohort_id}.complex_genotype.vcf.gz.tbi" 0
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -117,8 +121,8 @@ process GATKSV_GENOTYPECOMPLEXVARIANTS {
     touch ${cohort_name}/${cohort_name}.complex_genotype.vcf.gz.tbi
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

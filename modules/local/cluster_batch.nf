@@ -7,7 +7,7 @@ process GATKSV_CLUSTERBATCH {
     label 'process_medium'
 
     input:
-    tuple val(batch_name), val(cohort), path(ped_file), path(del_bed), path(dup_bed), path(wham_vcf_tar), path(manta_vcf_tar), path(scramble_vcf_tar), val(n_iqr_cutoff_plotting)
+    tuple val(batch_name), val(cohort), path(ped_file), path(del_bed), path(dup_bed), path(wham_vcf_tar), path(manta_vcf_tar), path(scramble_vcf_tar), val(n_iqr_cutoff_plotting), path(stripy_vcfs)
 
     output:
     tuple val(batch_name), path("${batch_name}/${batch_name}.cluster_batch.depth.vcf.gz"), emit: clustered_depth_vcf
@@ -18,6 +18,8 @@ process GATKSV_CLUSTERBATCH {
     tuple val(batch_name), path("${batch_name}/${batch_name}.cluster_batch.wham.vcf.gz.tbi"), emit: clustered_wham_vcf_index
     tuple val(batch_name), path("${batch_name}/${batch_name}.cluster_batch.scramble.vcf.gz"), emit: clustered_scramble_vcf
     tuple val(batch_name), path("${batch_name}/${batch_name}.cluster_batch.scramble.vcf.gz.tbi"), emit: clustered_scramble_vcf_index
+    tuple val(batch_name), path("${batch_name}/${batch_name}.stripy.vcf.gz"), emit: merged_stripy_vcf, optional: true
+    tuple val(batch_name), path("${batch_name}/${batch_name}.stripy.vcf.gz.tbi"), emit: merged_stripy_vcf_index, optional: true
     tuple val(batch_name), path("${batch_name}/*.svcounts.txt"), emit: clustered_sv_counts, optional: true
     tuple val(batch_name), path("${batch_name}/*.all_SVTYPEs.counts_per_sample.png"), emit: clustered_sv_count_plots, optional: true
     tuple val(batch_name), path("${batch_name}/${batch_name}.outliers_preview.samples.txt"), emit: clustered_outlier_samples_preview, optional: true
@@ -51,7 +53,11 @@ process GATKSV_CLUSTERBATCH {
     if (n_iqr_cutoff_plotting != null && n_iqr_cutoff_plotting.toString().trim()) {
         dynamic["ClusterBatch.N_IQR_cutoff_plotting"] = n_iqr_cutoff_plotting.toString().toInteger()
     }
-    file("cluster_batch_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def stripyVcfFiles = (stripy_vcfs instanceof List ? stripy_vcfs : (stripy_vcfs ? [stripy_vcfs] : [])).findAll { it != null }
+    if (params.run_stripy && params.stripy_vcf && stripyVcfFiles) {
+        dynamic["ClusterBatch.stripy_vcfs"] = stripyVcfFiles.collect { it.toRealPath().toString() }
+    }
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def avail_mem = 3072
     if (!task.memory) {
@@ -62,6 +68,10 @@ process GATKSV_CLUSTERBATCH {
     }
 
     """
+    cat > cluster_batch_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \\
         --template ${template_path} \\
         --out cluster_batch_inputs.json \\
@@ -100,6 +110,8 @@ process GATKSV_CLUSTERBATCH {
     copy_outputs "${batch_id}.cluster_batch.wham.vcf.gz.tbi" 1
     copy_outputs "${batch_id}.cluster_batch.scramble.vcf.gz" 1
     copy_outputs "${batch_id}.cluster_batch.scramble.vcf.gz.tbi" 1
+    copy_outputs "${batch_id}.stripy.vcf.gz" 0
+    copy_outputs "${batch_id}.stripy.vcf.gz.tbi" 0
     copy_outputs "*.svcounts.txt" 0
     copy_outputs "*.all_SVTYPEs.counts_per_sample.png" 0
     copy_outputs "${batch_id}.outliers_preview.samples.txt" 0
@@ -108,9 +120,9 @@ process GATKSV_CLUSTERBATCH {
     copy_outputs "ClusterBatch.${batch_id}.metrics.tsv" 0
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*\"//; s/\".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -124,6 +136,10 @@ process GATKSV_CLUSTERBATCH {
     touch ${batch_name}/${batch_name}.cluster_batch.wham.vcf.gz.tbi
     touch ${batch_name}/${batch_name}.cluster_batch.scramble.vcf.gz
     touch ${batch_name}/${batch_name}.cluster_batch.scramble.vcf.gz.tbi
+    if [[ "${params.stripy_vcf}" == "true" ]]; then
+        touch ${batch_name}/${batch_name}.stripy.vcf.gz
+        touch ${batch_name}/${batch_name}.stripy.vcf.gz.tbi
+    fi
     touch ${batch_name}/${batch_name}.svcounts.txt
     touch ${batch_name}/${batch_name}.all_SVTYPEs.counts_per_sample.png
     touch ${batch_name}/${batch_name}.outliers_preview.samples.txt
@@ -132,8 +148,8 @@ process GATKSV_CLUSTERBATCH {
     touch ${batch_name}/ClusterBatch.${batch_name}.metrics.tsv
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

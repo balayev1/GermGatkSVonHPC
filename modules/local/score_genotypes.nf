@@ -19,7 +19,7 @@ process GATKSV_SCOREGENOTYPES {
 
     script:
     def template_path = file(params.scoregenotypes_template).toAbsolutePath()
-    def static_json = JsonOutput.toJson(params.tool_inputs?.score_genotypes ?: [:])
+    def static_json = JsonOutput.prettyPrint(JsonOutput.toJson(params.tool_inputs?.score_genotypes ?: [:]))
 
     def cohort_id = cohort_name?.toString()?.trim()
     if (!cohort_id) {
@@ -34,7 +34,7 @@ process GATKSV_SCOREGENOTYPES {
     if (truthJson) {
         dynamic["ScoreGenotypes.truth_json"] = file(truthJson).toRealPath().toString()
     }
-    file("score_genotypes_dynamic.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
+    def dynamic_json = JsonOutput.prettyPrint(JsonOutput.toJson(dynamic))
 
     def vcfName = vcf.getFileName().toString()
     def recalibratedVcf = vcfName.replaceFirst(/\.vcf\.gz$/, '.gq_recalibrated.vcf.gz')
@@ -52,10 +52,18 @@ process GATKSV_SCOREGENOTYPES {
     }
 
     """
+    cat > score_genotypes_static.json <<'EOF_STATIC_JSON'
+${static_json}
+EOF_STATIC_JSON
+
+    cat > score_genotypes_dynamic.json <<'EOF_DYNAMIC_JSON'
+${dynamic_json}
+EOF_DYNAMIC_JSON
+
     render_json_template.py \
         --template ${template_path} \
         --out score_genotypes_inputs.json \
-        --static-json '${static_json}' \
+        --merge-json-file score_genotypes_static.json \
         --merge-json-file score_genotypes_dynamic.json
 
     unset PYTHONHOME PYTHONPATH CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL
@@ -89,9 +97,9 @@ process GATKSV_SCOREGENOTYPES {
     copy_outputs "${cohort_id}.sl_optimization.tar.gz" 0
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
-    END_VERSIONS
+"${task.process}":
+    java: \$(java -version 2>&1 | head -n 1 | sed 's/^.*version[[:space:]]*"//; s/".*\$//')
+END_VERSIONS
     """
 
     stub:
@@ -104,8 +112,8 @@ process GATKSV_SCOREGENOTYPES {
     touch ${cohort_name}/${cohort_name}.sl_optimization.tar.gz
 
     cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        java: "stub"
-    END_VERSIONS
+"${task.process}":
+    java: "stub"
+END_VERSIONS
     """
 }

@@ -4,22 +4,23 @@
 
 params.options = [:]
 include { PICARD_COLLECTINSERTSIZEMETRICS   } from '../../modules/nf-core/picard/collectinsertsizemetrics/main.nf'
-include { BCFTOOLS_ANNOTATE                 } from '../../modules/nf-core/bcftools/annotate/main.nf'
+include { PREPARE_SD_LOCS_VCF               } from '../../modules/local/prepare_sd_locs_vcf.nf'
 include { GATK_UPDATEVCFSEQUENCEDICTIONARY  } from '../../modules/local/update_vcf_dict.nf'
 include { GATKSV_GATHERSAMPLEEVIDENCE       } from '../../modules/local/gather_sample_evidence.nf'
 include { GATKSV_EVIDENCEQC as EVIDENCE_QC  } from '../../modules/local/evidence_qc.nf'
 include { SAMPLE_QC                         } from '../../modules/local/sample_qc.nf'
+include { GATKSV_STRIPYWORKFLOW             } from '../../modules/local/stripy_workflow.nf'
 include { BATCHING                          } from '../../modules/local/batching.nf'
 
 workflow SAMPLE_PROCESSING {
     take:
     ch_sample       // channel: [ meta, file(row.bam_or_cram), file(row.bai_or_crai) ]
     ch_sd_locs_vcf
-    sd_locs_vcf_index
     ch_reference_dict
 
     main:
     versions     = Channel.empty()
+    stripy_vcfs_by_batch = Channel.empty()
 
     //
     // Collect bam/cram insert size info using PICARD_COLLECTINSERTSIZEMETRICS
@@ -29,44 +30,20 @@ workflow SAMPLE_PROCESSING {
     )
     versions = versions.mix(PICARD_COLLECTINSERTSIZEMETRICS.out.versions_picard)
 
-    //
-    // Add 'chr' to chromosome names as in reference genome fasta 
-    //
-    def map_string = (1..22).collect { "${it} chr${it}" }.join('\n') + '\nX chrX\nY chrY\n'
-    ch_rename_map = Channel.of(map_string).collectFile(name: 'chromosome_map.txt', newLine: true)
-
-    ch_bcftools_input = ch_sd_locs_vcf
-        .combine(sd_locs_vcf_index)
-        .combine(ch_rename_map)
-        .map { vcf, index, rename_map ->
-            tuple(
-                [ id: 'dbsnp_common' ], // meta
-                vcf,                    // input
-                index,                  // index
-                [],                     // annotations
-                [],                     // annotations_index
-                [],                     // columns
-                [],                     // header_lines
-                rename_map              // rename_chrs
-            )
-        }
-
-    BCFTOOLS_ANNOTATE (
-        ch_bcftools_input
+    PREPARE_SD_LOCS_VCF (
+        ch_sd_locs_vcf,
+        ch_reference_dict
     )
-    versions = versions.mix(BCFTOOLS_ANNOTATE.out.versions_bcftools)
+    versions = versions.mix(PREPARE_SD_LOCS_VCF.out.versions)
 
     GATK_UPDATEVCFSEQUENCEDICTIONARY (
-        BCFTOOLS_ANNOTATE.out.vcf,
+        PREPARE_SD_LOCS_VCF.out.vcf.map { vcf -> tuple([id: 'sd_locs'], vcf) },
         ch_reference_dict
     )
     versions = versions.mix(GATK_UPDATEVCFSEQUENCEDICTIONARY.out.versions)
 
-    ch_prepared_vcf = GATK_UPDATEVCFSEQUENCEDICTIONARY.out.vcf
-        .map { meta, vcf -> vcf }
-        .first()
-
-    ch_sample_with_vcf = ch_sample.combine(ch_prepared_vcf)
+    ch_updated_sd_locs_vcf = GATK_UPDATEVCFSEQUENCEDICTIONARY.out.vcf.map { meta, vcf -> vcf }
+    ch_sample_with_vcf = ch_sample.combine(ch_updated_sd_locs_vcf)
 
     //
     // Collect per-sample SV evidence using GATKSV_GATHERSAMPLEEVIDENCE
@@ -210,6 +187,9 @@ workflow SAMPLE_PROCESSING {
         .map { batch_key, ped_file -> tuple(batch_key.toString(), ped_file) }
 
     sample_qc_outlier_ids_by_batch = SAMPLE_QC.out.sample_qc_reports
+        .flatMap { batch_key, report_files ->
+            asList(report_files).collect { report_file -> tuple(batch_key, file(report_file.toString())) }
+        }
         .filter { batch_key, report_file -> report_file.getName() == "Excluded_Sample_ID_only.tsv" }
         .map { batch_key, report_file -> tuple(batch_key.toString(), report_file) }
 
@@ -221,6 +201,32 @@ workflow SAMPLE_PROCESSING {
                 [passing_samples_metadata_file]
             )
         }
+
+    stripy_vcf_by_sample_keyed = Channel.empty()
+    if (params.run_stripy) {
+        retained_sample_keys = passing_samples_metadata_by_batch
+            .flatMap { batch_key, sample_ids, _passing_metadata_files ->
+                asList(sample_ids).collect { sample_id ->
+                    tuple("${batch_key}::${sample_id}", batch_key.toString(), sample_id.toString())
+                }
+            }
+
+        stripy_sample_input = retained_sample_keys
+            .join(ch_sample.map { meta, bam, bai -> tuple("${evidenceQcBatchKeyForMeta(meta)}::${meta.id}", meta, bam, bai) })
+            .map { _sample_key, batch_key, _sample_id, meta, bam, bai -> tuple(batch_key.toString(), meta, bam, bai) }
+            .combine(ch_updated_ped_by_batch, by: 0)
+            .map { _batch_key, meta, bam, bai, ped_file -> tuple(meta, bam, bai, ped_file) }
+
+        GATKSV_STRIPYWORKFLOW (
+            stripy_sample_input
+        )
+        versions = versions.mix(GATKSV_STRIPYWORKFLOW.out.versions)
+
+        if (params.stripy_vcf) {
+            stripy_vcf_by_sample_keyed = GATKSV_STRIPYWORKFLOW.out.stripy_vcf
+                .map { meta, vcf_file -> tuple(sampleKeyForMeta(meta), vcf_file) }
+        }
+    }
 
     batch_key_to_cohort = ped_by_batch
         .map { batch_key, cohort, ped_file -> tuple(batch_key.toString(), cohort.toString()) }
@@ -302,6 +308,19 @@ workflow SAMPLE_PROCESSING {
             .groupTuple()
     }
 
+    if (params.run_stripy && params.stripy_vcf) {
+        stripy_sample_to_model_batch = model_batch_assignments_keyed
+            .map { sample_key, model_batch_key, _source_batch_key, _cohort, _sample_id, _counts_file ->
+                tuple(sample_key.toString(), model_batch_key.toString())
+            }
+
+        stripy_vcfs_by_batch = stripy_sample_to_model_batch
+            .join(stripy_vcf_by_sample_keyed)
+            .map { _sample_key, model_batch_key, vcf_file -> tuple(model_batch_key.toString(), vcf_file) }
+            .groupTuple()
+            .map { model_batch_key, vcf_files -> tuple(model_batch_key.toString(), asList(vcf_files).collect { file(it.toString()) }) }
+    }
+
     model_batch_to_source_batch = model_batch_assignments_keyed
         .map { sample_key, model_batch_key, source_batch_key, cohort, sample_id, counts_file ->
             tuple(model_batch_key, source_batch_key)
@@ -355,7 +374,9 @@ workflow SAMPLE_PROCESSING {
     versions
     train_gcnv_input
     batch_evidence_input
+    stripy_vcfs_by_batch
     outlier_sample_ids_by_batch
+    sd_locs_vcf = ch_updated_sd_locs_vcf
     updated_ped = ch_updated_ped_by_cohort
     evidence_qc_manta_variant_counts = EVIDENCE_QC.out.manta_variant_counts
     evidence_qc_wham_variant_counts = EVIDENCE_QC.out.wham_variant_counts

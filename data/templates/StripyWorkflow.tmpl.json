@@ -1,0 +1,16 @@
+{
+  "StripyWorkflow.bam_or_cram_file": "__INJECT_BAM_OR_CRAM_FILE__",
+  "StripyWorkflow.bam_or_cram_index": "__INJECT_BAM_OR_CRAM_INDEX__",
+  "StripyWorkflow.ped_file": "__INJECT_PED_FILE__",
+  "StripyWorkflow.reference_fasta": "__INJECT_REFERENCE_FASTA__",
+  "StripyWorkflow.reference_fasta_fai": "__INJECT_REFERENCE_FASTA_FAI__",
+  "StripyWorkflow.sample_name": "__INJECT_SAMPLE_NAME__",
+  "StripyWorkflow.genome_build": "__SET_BY_CONFIG__",
+  "StripyWorkflow.locus": "__SET_BY_CONFIG__",
+  "StripyWorkflow.custom_catalog": "__SET_BY_CONFIG__",
+  "StripyWorkflow.analysis": "__SET_BY_CONFIG__",
+  "StripyWorkflow.config": "__SET_BY_CONFIG__",
+  "StripyWorkflow.verbose": "__SET_BY_CONFIG__",
+  "StripyWorkflow.stripy_docker": "__SET_BY_CONFIG__",
+  "StripyWorkflow.linux_docker": "__SET_BY_CONFIG__"
+}
