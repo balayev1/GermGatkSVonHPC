@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="937" viewBox="0 0 1440 937" role="img" aria-labelledby="title overview">
+  <title id="title">GermGatkSVonHPC</title>
+  <desc id="overview">Four swimlanes connect Sample Processing, Batched Analysis, Joint Cohort Calling and VCF Refinement. Teal nodes mark added modules. Dashed amber marks an optional module. MainVcfQc and AnnotateVcf branch from the integrated VCF; VisualizeCnvs follows annotation.</desc>
+  <defs>
+    <style>
+      text { font-family: 'DejaVu Sans', Arial, sans-serif; fill: #1b363a; }
+      .title { font-size: 54px; font-weight: 700; fill: #fffdf8; }
+      .subtitle { font-size: 22px; fill: #d3e5e3; }
+      .lane { fill: #ffffff; stroke: #d7e2df; stroke-width: 1.4; }
+      .lane-head { fill: #ebf2ef; }
+      .lane-title { font-size: 21px; font-weight: 700; }
+      .num { font-size: 14px; font-weight: 700; fill: #ffffff; }
+      .module { fill: #f7faf9; stroke: #9eb4b0; stroke-width: 1.5; }
+      .added { fill: #e1f3ed; stroke: #248473; stroke-width: 1.6; }
+      .optional { fill: #fff3e4; stroke: #a95e32; stroke-width: 1.7; stroke-dasharray: 5 3; }
+      .name { font-size: 18px; font-weight: 700; text-anchor: middle; }
+      .medium { font-size: 17px; }
+      .compact { font-size: 15.5px; }
+      .small { font-size: 14px; }
+      .edge { fill: none; stroke: #3d575d; stroke-width: 2.7; stroke-linejoin: round; marker-end: url(#arr); }
+      .handoff { stroke-dasharray: 5 4; }
+      .branch { stroke: #137260; marker-end: url(#accent-arr); }
+      .off { stroke: #a95e32; stroke-dasharray: 5 4; marker-end: url(#optional-arr); }
+      .trunk { marker-end: none; }
+      .junction { fill: #3d575d; }
+      .footer { font-size: 14px; fill: #445f66; }
+      .legend { font-weight: 700; }
+      .source { fill: #176c5f; text-decoration: underline; }
+    </style>
+    <marker id="arr" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1L11 6L1 11Z" fill="#3d575d"/>
+    </marker>
+    <marker id="accent-arr" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1L11 6L1 11Z" fill="#137260"/>
+    </marker>
+    <marker id="optional-arr" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1L11 6L1 11Z" fill="#a95e32"/>
+    </marker>
+  </defs>
+
+  <rect width="1440" height="937" fill="#f4f7f5"/>
+  <rect width="1440" height="153" fill="#173038"/>
+  <rect y="149" width="1440" height="4" fill="#64b6a4"/>
+  <rect x="46" y="27" width="35" height="4" rx="2" fill="#edad77"/>
+  <text class="title" x="42" y="86">GermGatkSVonHPC</text>
+  <text class="subtitle" x="46" y="126">HPC-tailored Germline Structural Variant/Copy Number Variant Calling with GATK-SV, Nextflow and Cromwell</text>
+  <g aria-hidden="true" fill="none">
+    <path d="M1080 29H1394M1080 54H1394M1080 79H1394M1080 104H1394M1115 29V104M1150 29V104M1185 29V104M1220 29V104M1255 29V104M1290 29V104M1325 29V104M1360 29V104" stroke="#32545a" stroke-width="1"/>
+    <path d="M1086 92H1118V86H1152V91H1186V72H1220V77H1255V59H1290V63H1324V48H1359V52H1392" stroke="#a2decd" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1086 70H1118V73H1152V62H1186V65H1220V52H1255V58H1290V43H1324V48H1359V39H1392" stroke="#edad77" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <g aria-label="Pipeline lanes">
+    <rect class="lane" x="40" y="177" width="322" height="698" rx="9"/>
+    <rect class="lane" x="386" y="177" width="322" height="698" rx="9"/>
+    <rect class="lane" x="732" y="177" width="322" height="698" rx="9"/>
+    <rect class="lane" x="1078" y="177" width="322" height="698" rx="9"/>
+    <rect class="lane-head" x="48" y="185" width="306" height="49" rx="6"/>
+    <rect class="lane-head" x="394" y="185" width="306" height="49" rx="6"/>
+    <rect class="lane-head" x="740" y="185" width="306" height="49" rx="6"/>
+    <rect class="lane-head" x="1086" y="185" width="306" height="49" rx="6"/>
+    <rect x="58" y="197" width="31" height="25" rx="5" fill="#225e53"/>
+    <text class="num" x="73.5" y="215" text-anchor="middle">01</text>
+    <text class="lane-title" x="100" y="217">Sample Processing</text>
+    <rect x="404" y="197" width="31" height="25" rx="5" fill="#225e53"/>
+    <text class="num" x="419.5" y="215" text-anchor="middle">02</text>
+    <text class="lane-title" x="446" y="217">Batched Analysis</text>
+    <rect x="750" y="197" width="31" height="25" rx="5" fill="#225e53"/>
+    <text class="num" x="765.5" y="215" text-anchor="middle">03</text>
+    <text class="lane-title" x="792" y="217">Joint Cohort Calling</text>
+    <rect x="1096" y="197" width="31" height="25" rx="5" fill="#225e53"/>
+    <text class="num" x="1111.5" y="215" text-anchor="middle">04</text>
+    <text class="lane-title" x="1138" y="217">VCF Refinement</text>
+  </g>
+
+  <g aria-hidden="true">
+    <path class="edge handoff" d="M344 550H369V274H400"/>
+    <path class="edge handoff" d="M690 619H719V274H747"/>
+    <path class="edge handoff" d="M1036 757H1066V274H1093"/>
+    <path class="edge branch handoff" d="M547 711V835H1077V619H1093"/>
+    <path class="edge branch handoff" d="M127 642V655H380V412H400"/>
+
+    <path class="edge" d="M201 297V385"/>
+    <path class="edge branch" d="M201 306H275V317"/>
+    <circle class="junction" cx="201" cy="306" r="3"/>
+    <path class="edge branch" d="M344 343H359V538H348"/>
+    <path class="edge" d="M201 435V454"/>
+    <path class="edge" d="M201 504V523"/>
+    <path class="edge trunk" d="M201 573V581"/>
+    <path class="edge branch" d="M201 581H127V592"/>
+    <path class="edge off" d="M201 581H275V592"/>
+    <circle class="junction" cx="201" cy="581" r="3"/>
+
+    <path class="edge" d="M547 297V316"/>
+    <path class="edge" d="M547 366V385"/>
+    <path class="edge" d="M547 435V454"/>
+    <path class="edge" d="M547 504V523"/>
+    <path class="edge" d="M547 573V592"/>
+    <path class="edge branch" d="M404 481H395V650H547V661"/>
+
+    <path class="edge" d="M1036 274H1050V412H1040"/>
+    <path class="edge branch" d="M893 366V385"/>
+    <path class="edge" d="M893 435V454"/>
+    <path class="edge" d="M893 504V523"/>
+    <path class="edge" d="M893 573V592"/>
+    <path class="edge" d="M893 642V661"/>
+    <path class="edge" d="M893 711V730"/>
+
+    <path class="edge" d="M1313 297V316"/>
+    <path class="edge trunk" d="M1165 297V374H1239"/>
+    <path class="edge branch trunk" d="M1313 366V374H1239"/>
+    <path class="edge" d="M1239 374V385"/>
+    <circle class="junction" cx="1239" cy="374" r="3"/>
+    <path class="edge" d="M1239 435V454"/>
+    <path class="edge" d="M1239 504V523"/>
+    <path class="edge" d="M1239 573V592"/>
+    <path class="edge trunk" d="M1239 642V650"/>
+    <path class="edge branch" d="M1239 650H1165V661"/>
+    <path class="edge" d="M1239 650H1313V661"/>
+    <circle class="junction" cx="1239" cy="650" r="3"/>
+    <path class="edge" d="M1313 711V730"/>
+  </g>
+
+  <g id="sample-processing">
+    <rect class="added" x="58" y="251" width="286" height="46" rx="7"/>
+    <text class="name" x="201" y="280">Samplesheet + PED Checks</text>
+
+    <rect class="added" x="206" y="320" width="138" height="46" rx="7"/>
+    <text class="name compact" x="275" y="339">Picard<tspan x="275" y="357">Insert Size</tspan></text>
+
+    <rect class="module" x="58" y="389" width="286" height="46" rx="7"/>
+    <text class="name" x="201" y="418">GatherSampleEvidence</text>
+    <rect class="module" x="58" y="458" width="286" height="46" rx="7"/>
+    <text class="name" x="201" y="487">EvidenceQC</text>
+    <rect class="added" x="58" y="527" width="286" height="46" rx="7"/>
+    <text class="name" x="201" y="556">SampleQC</text>
+
+    <rect class="added" x="58" y="596" width="138" height="46" rx="7"/>
+    <text class="name small" x="127" y="625">StripyWorkflow</text>
+    <rect class="optional" x="206" y="596" width="138" height="46" rx="7"/>
+    <text class="name compact" x="275" y="625">Batching</text>
+  </g>
+
+  <g id="batched-analysis">
+    <rect class="module" x="404" y="251" width="286" height="46" rx="7"/>
+    <text class="name" x="547" y="280">TrainGCNV</text>
+
+    <rect class="module" x="404" y="320" width="286" height="46" rx="7"/>
+    <text class="name" x="547" y="349">GatherBatchEvidence</text>
+    <rect class="module" x="404" y="389" width="286" height="46" rx="7"/>
+    <text class="name" x="547" y="418">ClusterBatch</text>
+    <rect class="module" x="404" y="458" width="286" height="46" rx="7"/>
+    <text class="name" x="547" y="487">GenerateBatchMetrics</text>
+    <rect class="module" x="404" y="527" width="286" height="46" rx="7"/>
+    <text class="name" x="547" y="556">FilterBatchSites</text>
+    <rect class="module" x="404" y="596" width="286" height="46" rx="7"/>
+    <text class="name" x="547" y="625">FilterBatchSamples</text>
+    <rect class="added" x="404" y="665" width="286" height="46" rx="7"/>
+    <text class="name" x="547" y="694">CallGenomicDisorderCNVs</text>
+  </g>
+
+  <g id="joint-cohort-calling">
+    <rect class="module" x="750" y="251" width="286" height="46" rx="7"/>
+    <text class="name" x="893" y="280">MergeBatchSites</text>
+    <rect class="added" x="750" y="320" width="286" height="46" rx="7"/>
+    <text class="name medium" x="893" y="349">FilterGenotypeBatchInputs</text>
+    <rect class="module" x="750" y="389" width="286" height="46" rx="7"/>
+    <text class="name" x="893" y="418">GenotypeBatch</text>
+    <rect class="module" x="750" y="458" width="286" height="46" rx="7"/>
+    <text class="name" x="893" y="487">RegenotypeCNVs</text>
+    <rect class="module" x="750" y="527" width="286" height="46" rx="7"/>
+    <text class="name" x="893" y="556">CombineBatches</text>
+    <rect class="module" x="750" y="596" width="286" height="46" rx="7"/>
+    <text class="name" x="893" y="625">ResolveComplexVariants</text>
+    <rect class="module" x="750" y="665" width="286" height="46" rx="7"/>
+    <text class="name medium" x="893" y="694">GenotypeComplexVariants</text>
+    <rect class="module" x="750" y="734" width="286" height="46" rx="7"/>
+    <text class="name" x="893" y="763">CleanVcf</text>
+  </g>
+
+  <g id="vcf-refinement">
+    <rect class="module" x="1096" y="251" width="138" height="46" rx="7"/>
+    <text class="name compact" x="1165" y="270">RefineComplex<tspan x="1165" y="288">Variants</tspan></text>
+    <rect class="module" x="1244" y="251" width="138" height="46" rx="7"/>
+    <text class="name compact" x="1313" y="280">JoinRawCalls</text>
+    <rect class="added" x="1244" y="320" width="138" height="46" rx="7"/>
+    <text class="name compact" x="1313" y="339">Retained VCF<tspan x="1313" y="357">Subset</tspan></text>
+
+    <rect class="module" x="1096" y="389" width="286" height="46" rx="7"/>
+    <text class="name" x="1239" y="418">SVConcordance</text>
+    <rect class="module" x="1096" y="458" width="286" height="46" rx="7"/>
+    <text class="name" x="1239" y="487">ScoreGenotypes</text>
+    <rect class="module" x="1096" y="527" width="286" height="46" rx="7"/>
+    <text class="name" x="1239" y="556">FilterGenotypes</text>
+    <rect class="added" x="1096" y="596" width="286" height="46" rx="7"/>
+    <text class="name" x="1239" y="625">IntegrateGDVcf</text>
+
+    <rect class="added" x="1096" y="665" width="138" height="46" rx="7"/>
+    <text class="name compact" x="1165" y="694">MainVcfQc</text>
+    <rect class="module" x="1244" y="665" width="138" height="46" rx="7"/>
+    <text class="name compact" x="1313" y="694">AnnotateVcf</text>
+    <rect class="added" x="1244" y="734" width="138" height="46" rx="7"/>
+    <text class="name compact" x="1313" y="763">VisualizeCnvs</text>
+  </g>
+
+  <g aria-label="Legend and source">
+    <rect class="module" x="48" y="897" width="18" height="16" rx="3"/>
+    <text class="footer legend" x="75" y="910">GATK-SV module</text>
+    <rect class="added" x="245" y="897" width="18" height="16" rx="3"/>
+    <text class="footer legend" x="272" y="910">Added module</text>
+    <rect class="optional" x="404" y="897" width="18" height="16" rx="3"/>
+    <text class="footer legend" x="431" y="910">Optional</text>
+    <a href="https://broadinstitute.github.io/gatk-sv/docs/modules/">
+      <text class="footer source" x="1392" y="910" text-anchor="end">Layout adapted from Broad's GATK-SV overview</text>
+    </a>
+  </g>
+</svg>
